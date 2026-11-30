@@ -27,13 +27,14 @@ export SDL_VIDEO_DISPLAY_PRIORITY=${BANANA_TOP:-DSI-2}
 export SDL_KMSDRM_REQUIRE_DRM_MASTER=0
 
 # Your ROM: any .sfc or .smc in this folder is checked, and the right one is used.
-# tlk_autosave.state is written every autosave_seconds of play and on quitting;
-# it is loaded on the next start, so the game resumes where it was left.
-# To start from the title instead, delete tlk_autosave.state (or use Level select in the menu).
+# The game writes tlk_autosave.state every autosave_seconds of play (tlk_sdl.ini) and on
+# quitting. It is loaded here, so the game resumes where it was left. An autosave this build
+# cannot read (one from an older package) is skipped and a new game starts.
+# To start from the title instead, delete tlk_autosave.state.
 RESUME=""
 [ -f ./tlk_autosave.state ] && RESUME="--load ./tlk_autosave.state"
 
 $GPTOKEYB "lionking.ds" &
-./lionking.ds --fullscreen --autosave ./tlk_autosave.state $RESUME 2>&1 | tee ./log.txt
+./lionking.ds --fullscreen $RESUME 2>&1 | tee ./log.txt
 kill -9 $(pidof gptokeyb) 2>/dev/null
 printf "\033c" >> /dev/tty1
