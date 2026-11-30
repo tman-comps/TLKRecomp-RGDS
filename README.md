@@ -352,6 +352,31 @@ store: a small server of your own on the tailnet, a synced folder, or a script a
 and `tlk-play` on Linux resume the newest autosave from whichever device saved last. `docs/SAVE_SYNC.md` has the
 setup and the protocol for writing another store.
 
+## Anbernic RG DS Plus (BananaOS)
+
+This repository is a port of TLKRecomp to the Anbernic RG DS Plus running BananaOS, as a dual-screen game: the
+game in 4:3 on the top panel, the HUD on the bottom one. It is work in progress and **has not been run on a
+handheld yet**. So far there is an ARM64 Linux build with its own SDL3, packaged as a BananaOS port
+(`scripts/build_rgds.sh`), showing the game on the top panel; it passes the tapes under emulation on a PC. The
+bottom screen is not built.
+
+| Read | For |
+|---|---|
+| `docs/lion-king-ds-brief.md` | the plan and the decisions |
+| `docs/notes/install.md` | building the package and where its files go on the SD card |
+| `docs/notes/from-zelda3.md` | what carries over from the Zelda 3 port for the same handheld |
+| `docs/notes/hud.md` | where health, roar and lives are, how the HUD is drawn and hidden |
+| `docs/notes/open-questions.md` | what is settled and what still needs the device |
+
+The port builds on [TLKRecomp](https://github.com/kinduff/TLKRecomp) by kinduff (this tree),
+[snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp) and recomp-ui, and follows the packaging and
+bottom-screen design of the Zelda 3 port for the same handheld (`tman-comps/Zelda3RDS`), which in turn builds on
+[snesrev/zelda3](https://github.com/snesrev/zelda3), [GASQBDUV/zelda3-android](https://github.com/GASQBDUV/zelda3-android),
+[JimmyGlasscock/alttp-ds](https://github.com/JimmyGlasscock/alttp-ds) and
+[EstebanPdN/zelda-alttp-3ds](https://github.com/EstebanPdN/zelda-alttp-3ds). The display setup comes from reading
+[BananaOS](https://github.com/JorreFog/BananaLinux). Builds are for personal use: snesrecomp's licence does not
+allow selling them, and the program is translated from your own ROM, so it is not to be shared.
+
 ## How it works
 
 The ROM's code is found and translated to C ahead of time, then compiled like any other program: 1,305 of 1,305
