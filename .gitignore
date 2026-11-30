@@ -45,3 +45,5 @@ Thumbs.db
 # RG DS port: the ROM and everything generated from it. Never commit these.
 /roms/
 /work/
+# Mock-ups and captures hold the game's graphics: made from your ROM, kept local
+/docs/notes/mockups/*.png
