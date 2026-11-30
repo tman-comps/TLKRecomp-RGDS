@@ -415,7 +415,7 @@ int main(int argc, char **argv) {
             if (!ainit) { const char *e = getenv("TLK_ARAM_DUMP"); ainit = 1; if (e) sscanf(e, "%ld,%511s", &af, ap); }
             if (af == frame + 1) { FILE *f = fopen(ap, "wb"); if (f) { fwrite(g_snes->apu->ram, 1, 0x10000, f); fclose(f); } }
         }
-        { /* Diagnostics: TLK_WRAM_DUMP="f1,f2,..." TLK_WRAM_DIR=dir writes hl_wram_<f>.bin. */
+        { /* Diagnostics: TLK_WRAM_DUMP="f1,f2,..." TLK_WRAM_DIR=dir writes hl_wram_<f>.bin and hl_ppu_<f>.bin. */
             static const char *dl; static int init;
             if (!init) { dl = getenv("TLK_WRAM_DUMP"); init = 1; }
             if (dl) {
@@ -426,6 +426,15 @@ int main(int argc, char **argv) {
                     snprintf(p, sizeof p, "%s/hl_wram_%ld.bin", getenv("TLK_WRAM_DIR") ? getenv("TLK_WRAM_DIR") : ".", frame + 1);
                     FILE *wf = fopen(p, "wb");
                     if (wf) { fwrite(g_ram, 1, 0x20000, wf); fclose(wf); }
+                    /* hl_ppu_<f>.bin beside it: VRAM, CGRAM, OAM, high OAM, OBSEL (docs/notes/hud.md reads these). */
+                    snprintf(p, sizeof p, "%s/hl_ppu_%ld.bin", getenv("TLK_WRAM_DIR") ? getenv("TLK_WRAM_DIR") : ".", frame + 1);
+                    wf = fopen(p, "wb");
+                    if (wf) {
+                        const Ppu *pp = g_snes->ppu;
+                        fwrite(pp->vram, 1, sizeof pp->vram, wf); fwrite(pp->cgram, 1, sizeof pp->cgram, wf);
+                        fwrite(pp->oam, 1, sizeof pp->oam, wf); fwrite(pp->highOam, 1, sizeof pp->highOam, wf);
+                        fwrite(&pp->obsel, 1, 1, wf); fclose(wf);
+                    }
                 }
             }
         }
