@@ -140,10 +140,11 @@ def main():
     # each meter named above it in the level-name lettering.
     c = scenery.copy()
     lr, lh = word(letters, "ROAR"), word(letters, "HEALTH")
-    put(c, lr, 16, 8)
-    put(c, lh, W - 16 - lh.width, 8)
-    put(c, times(roar, 2), 16, 28)
-    put(c, times(health, 2), W - 16 - health.width * 2, 28)
+    # Two columns of the same width, mirrored about the middle; label and meter centred in each.
+    col = max(lr.width, lh.width) + (max(lr.width, lh.width) & 1)
+    for x, label, meter in ((16, lr, roar), (W - 16 - col, lh, health)):
+        put(c, label, x + (col - label.width) // 2, 8)
+        put(c, times(meter, 2), x + (col - meter.width * 2) // 2, 28)
     put(c, name, (W - name.width) // 2, 72)
     put(c, times(head, 2), 8, H - 8 - head.height * 2)
     put(c, times(digit, 2), 8 + head.width * 2 + 4, H - 8 - digit.height * 2)
