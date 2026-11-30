@@ -137,14 +137,14 @@ def main():
     shots["mockup-2-panels"] = c
 
     # 3. Open: no boxes. The game's own corner arrangement, twice the size, on the scenery,
-    # each meter named in the level-name lettering.
+    # each meter named above it in the level-name lettering.
     c = scenery.copy()
-    put(c, times(roar, 2), 16, 16)
-    put(c, times(health, 2), W - 16 - health.width * 2, 16)
     lr, lh = word(letters, "ROAR"), word(letters, "HEALTH")
-    put(c, lr, 16, 16 + roar.height * 2 + 4)
-    put(c, lh, W - 16 - lh.width, 16 + health.height * 2 + 4)
-    put(c, name, (W - name.width) // 2, 80)
+    put(c, lr, 16, 8)
+    put(c, lh, W - 16 - lh.width, 8)
+    put(c, times(roar, 2), 16, 28)
+    put(c, times(health, 2), W - 16 - health.width * 2, 28)
+    put(c, name, (W - name.width) // 2, 72)
     put(c, times(head, 2), 8, H - 8 - head.height * 2)
     put(c, times(digit, 2), 8 + head.width * 2 + 4, H - 8 - digit.height * 2)
     shots["mockup-3-open"] = c

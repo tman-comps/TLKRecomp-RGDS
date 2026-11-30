@@ -5,7 +5,7 @@ PPU memory of the running game; every graphic is the game's own. Not wired to th
 
 | File | Layout |
 | --- | --- |
-| `mockup-3-open.png` | **Chosen on 30 Nov 2026.** No boxes: roar top left and health top right at 2x, each named underneath in the level-name lettering, the level name below, lives bottom left at 2x, on the level's scenery |
+| `mockup-3-open.png` | **Chosen on 30 Nov 2026.** No boxes: roar top left and health top right at 2x, each named above it in the level-name lettering, the level name below, lives bottom left at 2x, on the level's scenery |
 | `mockup-1-band.png` | The title's Pride Rock picture with the level name over the sky; a black band along the bottom holds lives, roar and health |
 | `mockup-2-panels.png` | The level's scenery behind black boxes with 2 px frames, as on the Zelda 3 port |
 | `idle.png` | Title, menus, cutscenes, game over: the Pride Rock picture alone |

@@ -58,7 +58,7 @@ Everything else is new files: `cmake/aarch64-linux-gnu.cmake`, `cmake/rgds_gl_st
 
 | Question | Decision |
 | --- | --- |
-| Which mock-up | **3, Open**, with ROAR and HEALTH written under the meters. The picture is `mockups/mockup-3-open.png` |
+| Which mock-up | **3, Open**, with ROAR and HEALTH written above the meters. The picture is `mockups/mockup-3-open.png` |
 | May the mock-up images be committed | Yes. They are in `docs/notes/mockups/` |
 | The settings menu (TLKRecomp's desktop-style overlay) | Replace it in Phase 4 with a settings screen on the 256x192 bottom canvas, in the game's own lettering |
 | The bonus stages' own HUD (bug counter, countdown timer) | Stays on the top screen in version 1 |
