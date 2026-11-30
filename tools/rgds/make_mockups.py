@@ -13,6 +13,8 @@ Make the inputs first (from the repository root, ROM in roms/):
       --frames 1560 --dump-png $A/scenery00.png
   TLK_WRAM_DUMP=1560 TLK_WRAM_DIR=$A/d00 build/tlk_headless --rom "$R" \\
       --input build/playtapes/l00_idle.tape --frames 1560
+  mkdir -p $A/d01; TLK_WRAM_DUMP=1560 TLK_WRAM_DIR=$A/d01 build/tlk_headless --rom "$R" \\
+      --input build/playtapes/l01_idle.tape --frames 1560
   TLK_WRAM_DUMP=3690 TLK_WRAM_DIR=$A/d00 build/tlk_headless --rom "$R" \\
       --input build/playtapes/l00_random.tape --frames 3690
 
@@ -66,12 +68,40 @@ def backdrop(path, top=16):
     return Image.open(path).convert("RGBA").crop((0, top, W, top + H))
 
 
+def name_letters(ppu, text):
+    """The level-name sprites, one 16x16 letter each, paired with the name's letters in
+    reading order: {letter: image cropped to its ink}."""
+    sp = [s for s in ppu.sprites() if s["tile"] < 0x40 and s["pal"] == 0 and s["prio"] == 3 and s["y"] < 100]
+    sp.sort(key=lambda s: (s["y"], s["x"]))
+    assert len(sp) == len(text), (len(sp), text)
+    out = {}
+    for s, ch in zip(sp, text):
+        img = ppu.sprite_image(s)
+        out.setdefault(ch, img.crop((img.getbbox()[0], 0, img.getbbox()[2], 16)))
+    return out
+
+
+def word(letters, text, gap=1):
+    """A word set from those letters, close together."""
+    imgs = [letters[ch] for ch in text]
+    img = Image.new("RGBA", (sum(i.width for i in imgs) + gap * (len(imgs) - 1), 16), (0, 0, 0, 0))
+    x = 0
+    for i in imgs:
+        img.alpha_composite(i, (x, 0))
+        x += i.width + gap
+    return img.crop(img.getbbox())
+
+
 def main():
     art = Path(sys.argv[1] if len(sys.argv) > 1 else "work/art")
     out = Path(sys.argv[2] if len(sys.argv) > 2 else "docs/notes/mockups")
     out.mkdir(parents=True, exist_ok=True)
     start = Ppu(art / "d00/hl_ppu_1560.bin")   # level start: name on screen, health 4 of 4
     later = Ppu(art / "d00/hl_ppu_3690.bin")   # roar meter full
+    # Labels: the game has no ROAR or HEALTH text, so they are set from its level-name
+    # lettering, which two level names between them can spell.
+    letters = name_letters(Ppu(art / "d01/hl_ppu_1560.bin"), "ROARATMONKEYS")
+    letters.update(name_letters(start, "THEPRIDELANDS"))
     name = piece(start, lambda s: s["tile"] < 0x40 and s["pal"] == 0 and s["prio"] == 3 and s["y"] < 100)
     head, digit = piece(start, by_tiles(HEAD)), piece(start, by_tiles(DIGIT))
     health, roar = piece(start, by_tiles(HEALTH)), piece(later, by_tiles(ROAR))
@@ -106,11 +136,15 @@ def main():
     centre(c, times(health, 2), 168, 128, 80, 56)
     shots["mockup-2-panels"] = c
 
-    # 3. Open: no boxes. The game's own corner arrangement, twice the size, on the scenery.
+    # 3. Open: no boxes. The game's own corner arrangement, twice the size, on the scenery,
+    # each meter named in the level-name lettering.
     c = scenery.copy()
     put(c, times(roar, 2), 16, 16)
     put(c, times(health, 2), W - 16 - health.width * 2, 16)
-    put(c, name, (W - name.width) // 2, 56)
+    lr, lh = word(letters, "ROAR"), word(letters, "HEALTH")
+    put(c, lr, 16, 16 + roar.height * 2 + 4)
+    put(c, lh, W - 16 - lh.width, 16 + health.height * 2 + 4)
+    put(c, name, (W - name.width) // 2, 80)
     put(c, times(head, 2), 8, H - 8 - head.height * 2)
     put(c, times(digit, 2), 8 + head.width * 2 + 4, H - 8 - digit.height * 2)
     shots["mockup-3-open"] = c

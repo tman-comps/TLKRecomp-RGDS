@@ -37,7 +37,7 @@ Two source files, both changes off unless asked for, and two text files:
 | --- | --- |
 | `runner/headless_main.c` | The existing `TLK_WRAM_DUMP` diagnostic also writes the PPU's memory (`hl_ppu_<f>.bin`) |
 | `runner/tlk_game.c` | `g_tlk_hide_hud` / `TLK_HIDE_HUD`: leave the HUD's sprites out of the drawn picture |
-| `.gitignore` | `roms/`, `work/`, the mock-up images |
+| `.gitignore` | `roms/`, `work/` |
 | `README.md` | One new section: the port's state, its notes and the credits |
 
 Everything else is new files: `cmake/aarch64-linux-gnu.cmake`, `cmake/rgds_gl_stub.c`,
@@ -54,16 +54,19 @@ Everything else is new files: `cmake/aarch64-linux-gnu.cmake`, `cmake/rgds_gl_st
 - [ ] `smooth = 0` against `smooth = 1` by eye while the screen scrolls vertically
 - [ ] The glibc version on the device (the binary needs 2.38)
 
-**Owner decisions**
+**Owner decisions, made on 30 Nov 2026**
 
-- [ ] Pick a mock-up (`docs/notes/mockups/`)
-- [ ] May the mock-up images be committed? They are the game's graphics, so they are git-ignored for now. The Zelda repository commits its screenshots; this project's rules allow only the README screenshots
-- [ ] The settings menu is TLKRecomp's desktop-style overlay. It works with buttons but does not look like a DS game. Replacing it with a settings screen on the 256x192 canvas in the game's lettering is extra Phase 4 work; say whether it is wanted
-- [ ] The bonus stages have their own HUD (a counter and a timer). Version 1 leaves it on the top screen. Say if it should move down too
+| Question | Decision |
+| --- | --- |
+| Which mock-up | **3, Open**, with ROAR and HEALTH written under the meters. The picture is `mockups/mockup-3-open.png` |
+| May the mock-up images be committed | Yes. They are in `docs/notes/mockups/` |
+| The settings menu (TLKRecomp's desktop-style overlay) | Replace it in Phase 4 with a settings screen on the 256x192 bottom canvas, in the game's own lettering |
+| The bonus stages' own HUD (bug counter, countdown timer) | Stays on the top screen in version 1 |
 
 **Phase 4 unknowns, from the code**
 
 - [ ] Two fullscreen windows on two KMSDRM displays with one renderer each: allowed by SDL3's code, untried
 - [ ] Health above 4 units: what the meter looks like
+- [ ] The ROAR and HEALTH labels use the level-name lettering. A level loads only its own name's letters, so the labels need the lettering's source in the ROM (not located yet) or two small pictures captured once and kept
 - [ ] The adult head and the names of levels 3 and 5 to 9 were not captured (the capture frame was too early for those levels)
 - [ ] End-of-level and ending sequences with the HUD hidden
