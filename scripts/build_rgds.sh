@@ -93,8 +93,15 @@ do_sdl() {
 do_game() {
     ls "$ROOT"/generated/snesrecomp/*.c >/dev/null 2>&1 || {
         echo "generated/ is empty: run python3 scripts/generate_snesrecomp.py --rom PATH first" >&2; exit 1; }
+    # No libOpenGL on the device: link do-nothing stand-ins for the few GL calls
+    # the binary names (cmake/rgds_gl_stub.c), so it needs no OpenGL library.
+    mkdir -p "$B/glstub"
+    aarch64-linux-gnu-gcc -O2 -c "$ROOT/cmake/rgds_gl_stub.c" -o "$B/glstub/gl_stub.o"
+    aarch64-linux-gnu-ar rcs "$B/glstub/libtlkglstub.a" "$B/glstub/gl_stub.o"
     cmake -S "$ROOT" -B "$B/game" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DSNESRECOMP_SDL3_FETCH=OFF
+        -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DSNESRECOMP_SDL3_FETCH=OFF \
+        -DOpenGL_GL_PREFERENCE=LEGACY -DOPENGL_gl_LIBRARY="$B/glstub/libtlkglstub.a" \
+        -DOPENGL_opengl_LIBRARY=OPENGL_opengl_LIBRARY-NOTFOUND -DOPENGL_glx_LIBRARY=OPENGL_glx_LIBRARY-NOTFOUND
     cmake --build "$B/game" --target snesrecomp_game tlk_headless tlk_sdl
 }
 

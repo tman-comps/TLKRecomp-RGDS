@@ -23,10 +23,9 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 set(_tlk_inc "-isystem ${TLK_RGDS_SYSROOT}/usr/include -isystem ${TLK_RGDS_SYSROOT}/usr/include/aarch64-linux-gnu")
 set(CMAKE_C_FLAGS_INIT   "${_tlk_inc}")
 set(CMAKE_CXX_FLAGS_INIT "${_tlk_inc}")
-# --as-needed: the OpenGL presenter resolves GL at run time, so no libGL entry
-# is left in the executable; the handheld has OpenGL ES only.
+# The C++ runtime is linked in, so the executable needs only the device's glibc.
 set(CMAKE_EXE_LINKER_FLAGS_INIT
-    "-L${TLK_RGDS_SYSROOT}/usr/lib/aarch64-linux-gnu -Wl,--as-needed -Wl,--allow-shlib-undefined")
+    "-L${TLK_RGDS_SYSROOT}/usr/lib/aarch64-linux-gnu -Wl,--as-needed -Wl,--allow-shlib-undefined -static-libstdc++ -static-libgcc")
 
 # Tests and try_run go through qemu-user when it is installed.
 find_program(TLK_QEMU_AARCH64 qemu-aarch64)
