@@ -89,4 +89,4 @@ Everything else is new files: `cmake/aarch64-linux-gnu.cmake`, `cmake/rgds_gl_st
 - [ ] Health above 4 units: what the meter looks like
 - [ ] End-of-level and ending sequences with the HUD hidden
 - [ ] A full level on the handheld: damage, a roar, a lost life and a level change (the brief's Phase 4 check)
-- [ ] Owner: may screenshots of the built screens be committed, as the mock-ups were? They are kept out of git for now
+- [x] Owner agreed on 1 Dec 2026 that screenshots of the built screens may be committed (`screenshots/`)

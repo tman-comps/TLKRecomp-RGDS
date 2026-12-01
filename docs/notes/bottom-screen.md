@@ -4,7 +4,15 @@ Built on 1 Dec 2026, ahead of the first run on a handheld (the owner's call). Ev
 was run and looked at on a PC, on the desktop build and on the ARM64 build under qemu-user.
 **Nothing here has run on the device.** What only the device can show is listed at the end.
 
-No screenshots are committed. The commands under "Checked on the PC" make them from your ROM.
+Pictures, from the desktop build (committed with the owner's agreement, 1 Dec 2026):
+
+| File in `screenshots/` | Shows |
+| --- | --- |
+| `both-level.png` | Both screens in level 1: the top without its HUD, the bottom with it |
+| `both-title.png` | Both screens on the title |
+| `both-settings.png` | The paused game on top, the settings on the bottom |
+| `settings-pages.png` | All eight settings pages, at 2x |
+| `bottom-all-levels.png` | The bottom screen in each of the ten levels, at 1x |
 
 ## What it does
 
