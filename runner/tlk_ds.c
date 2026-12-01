@@ -368,7 +368,7 @@ void TlkDsReset(void) {
 }
 
 bool TlkDsEndFrame(void) {
-    if (!s_enabled) return false;
+    if (!s_enabled || TlkDsMenuIsOpen()) return false;   /* the settings have the picture */
     const Ppu *ppu = g_ppu;
     int level = g_ram[kLevelAddr];
     bool lit = (ppu->inidisp & 0x8F) == 0x0F, head = false;
@@ -448,4 +448,223 @@ bool TlkDsSaveIdle(const char *path) {
     if (f) ok = fclose(f) == 0 && ok;
     s_idle_new = false;
     return ok;
+}
+
+/* ── Settings on the bottom screen ──────────────────────────────────────── */
+enum {
+    kSmallAddr = 0x04024F,     /* the options screen's 8x8 font: 2bpp, ASCII $20..$5A, uncompressed */
+    kMaxSections = 12, kVisible = 8,
+    kRowsTop = 40, kRowPitch = 16, kStatusY = 176,
+};
+
+static const TlkDsMenuHost *s_host;
+static bool s_menu_open;
+static const char *s_sections[kMaxSections];
+static int s_section_n, s_section, s_cursor, s_scroll;
+static bool s_in_section;
+static char s_status[40];
+static int s_confirm = -1;
+static unsigned s_menu_serial, s_menu_drawn;
+
+/* The hand lettering straight onto the canvas, letters cut to their ink. */
+static int BigText(int x, int y, const char *text, bool draw) {
+    int x0 = x;
+    for (; *text; text++) {
+        char ch = *text >= 'a' && *text <= 'z' ? (char)(*text - 32) : *text;
+        int g = GlyphOf(ch), a, b;
+        if (g < 0) { x += 6; continue; }
+        GlyphSpan(g, &a, &b);
+        if (draw)
+            for (int py = 0; py < 16; py++)
+                for (int px = a; px <= b; px++) {
+                    int c = GlyphPixel(g, px, py), cx = x + px - a, cy = y + py;
+                    if (c && cx >= 0 && cx < W && cy >= 0 && cy < H) s_canvas[cy * W + cx] = s_pal[c];
+                }
+        x += b - a + 2;
+    }
+    return x - x0 - (x > x0 ? 1 : 0);
+}
+
+/* The 8x8 font: its white in ink, its shadow black. Lower case is shown as
+ * capitals; a character the font lacks is a space. */
+static void SmallText(int x, int y, const char *text, int max, uint32_t ink) {
+    for (int n = 0; *text && n < max; text++, n++, x += 8) {
+        unsigned ch = (unsigned char)*text;
+        if (ch >= 'a' && ch <= 'z') ch -= 32;
+        if (ch < 0x21 || ch > 0x5A || ch == 0x40) continue;
+        const uint8_t *t = s_rom + kSmallAddr + (ch - 0x20) * 16;
+        for (int py = 0; py < 8; py++)
+            for (int px = 0; px < 8; px++) {
+                int c = (t[py * 2] >> (7 - px) & 1) | (t[py * 2 + 1] >> (7 - px) & 1) << 1;
+                int cx = x + px, cy = y + py;
+                if (c && cx >= 0 && cx < W && cy >= 0 && cy < H) s_canvas[cy * W + cx] = c == 3 ? ink : 0xFF000000u;
+            }
+    }
+}
+
+static int SectionRows(int section, int *out) {   /* the shown rows of a section, in order */
+    int n = 0;
+    for (int i = 0; i < s_host->rows; i++) {
+        TlkDsRow r;
+        s_host->row(i, &r);
+        if (!strcmp(r.section, s_sections[section]) && s_host->shown(i)) {
+            if (out) out[n] = i;
+            n++;
+        }
+    }
+    return n;
+}
+
+static void Sections(void) {
+    s_section_n = 0;
+    for (int i = 0; i < s_host->rows; i++) {
+        TlkDsRow r;
+        s_host->row(i, &r);
+        if (!s_host->shown(i)) continue;
+        bool have = false;
+        for (int k = 0; k < s_section_n; k++) have = have || !strcmp(s_sections[k], r.section);
+        if (!have && s_section_n < kMaxSections) s_sections[s_section_n++] = r.section;
+    }
+}
+
+static void Moved(void) {
+    s_status[0] = 0;
+    s_confirm = -1;
+    s_menu_serial++;
+}
+
+void TlkDsMenuOpen(const TlkDsMenuHost *host) {
+    if (!s_enabled || !host || s_menu_open) return;
+    s_host = host;
+    Sections();
+    s_menu_open = s_section_n > 0;
+    s_in_section = false;
+    s_section = s_cursor = s_scroll = 0;
+    Moved();
+}
+
+void TlkDsMenuClose(void) {
+    s_menu_open = false;
+    s_sig = 0;   /* the HUD or the idle picture is drawn again */
+}
+
+bool TlkDsMenuIsOpen(void) { return s_menu_open; }
+
+void TlkDsMenuStatus(const char *text) {
+    snprintf(s_status, sizeof s_status, "%s", text ? text : "");
+    s_menu_serial++;
+}
+
+bool TlkDsMenuConfirm(int row, const char *prompt) {
+    if (s_confirm == row) { s_confirm = -1; return true; }
+    TlkDsMenuStatus(prompt);
+    s_confirm = row;
+    return false;
+}
+
+static void Step(int row, int dir) {   /* dir 0: the accept button */
+    TlkDsRow r;
+    s_host->row(row, &r);
+    int v = r.kind == TLK_DS_ROW_ACTION ? 0 : s_host->get(row), step = r.step > 0 ? r.step : 1;
+    switch (r.kind) {
+    case TLK_DS_ROW_BOOL: s_host->set(row, !v); break;
+    case TLK_DS_ROW_INT:
+        if (!dir) return;
+        v += dir * step;
+        s_host->set(row, v < r.minimum ? r.minimum : v > r.maximum ? r.maximum : v);
+        break;
+    case TLK_DS_ROW_CHOICE:
+        v += dir ? dir : 1;
+        s_host->set(row, v > r.maximum ? r.minimum : v < r.minimum ? r.maximum : v);
+        break;
+    case TLK_DS_ROW_ACTION:
+        if (!dir) s_host->run(row);
+        return;   /* its status line, or its second-press prompt, stays */
+    }
+    s_status[0] = 0;
+    s_confirm = -1;
+}
+
+void TlkDsMenuPress(TlkDsMenuInput in) {
+    if (!s_menu_open) return;
+    int rows[64], n = s_in_section ? SectionRows(s_section, rows) : s_section_n;
+    if (n > 64) n = 64;
+    s_menu_serial++;
+    switch (in) {
+    case TLK_DS_MENU_CLOSE:
+        TlkDsMenuClose();
+        s_host->closed();
+        return;
+    case TLK_DS_MENU_BACK:
+        if (!s_in_section) { TlkDsMenuClose(); s_host->closed(); return; }
+        s_in_section = false;
+        s_cursor = s_section;
+        s_scroll = 0;
+        Moved();
+        return;
+    case TLK_DS_MENU_UP: case TLK_DS_MENU_DOWN:
+        if (n) s_cursor = (s_cursor + (in == TLK_DS_MENU_UP ? n - 1 : 1)) % n;
+        Moved();
+        break;
+    case TLK_DS_MENU_ACCEPT:
+        if (!s_in_section) {
+            s_section = s_cursor;
+            s_in_section = true;
+            s_cursor = s_scroll = 0;
+            Moved();
+            return;
+        }
+        if (s_cursor < n) Step(rows[s_cursor], 0);
+        break;
+    case TLK_DS_MENU_LEFT: case TLK_DS_MENU_RIGHT:
+        if (s_in_section && s_cursor < n) Step(rows[s_cursor], in == TLK_DS_MENU_LEFT ? -1 : 1);
+        break;
+    }
+    if (s_cursor < s_scroll) s_scroll = s_cursor;
+    if (s_cursor >= s_scroll + kVisible) s_scroll = s_cursor - kVisible + 1;
+}
+
+bool TlkDsMenuDraw(void) {
+    if (!s_menu_open || !s_host) return false;
+    /* A value can change under the menu (a slot's label after a save): rows are cheap, draw on any change of state. */
+    if (s_menu_drawn == s_menu_serial) return false;
+    s_menu_drawn = s_menu_serial;
+    const uint32_t white = 0xFFFFFFFFu, gold = s_pal[14];
+    if (s_idle_have) memcpy(s_canvas, s_idle, sizeof s_canvas);
+    else for (int i = 0; i < W * H; i++) s_canvas[i] = 0xFF000000u;
+    const char *title = s_in_section ? s_sections[s_section] : "OPTIONS";
+    BigText((W - BigText(0, 0, title, false)) / 2, 8, title, true);
+    int rows[64], n = s_in_section ? SectionRows(s_section, rows) : s_section_n;
+    if (n > 64) n = 64;
+    for (int k = 0; k < kVisible && s_scroll + k < n; k++) {
+        int at = s_scroll + k, y = kRowsTop + k * kRowPitch;
+        uint32_t ink = at == s_cursor ? gold : white;
+        if (!s_in_section) {
+            int len = (int)strlen(s_sections[at]);
+            SmallText((W - len * 8) / 2 / 8 * 8, y, s_sections[at], 30, ink);
+            continue;
+        }
+        TlkDsRow r;
+        char value[24] = "";
+        s_host->row(rows[at], &r);
+        if (r.kind == TLK_DS_ROW_BOOL) snprintf(value, sizeof value, "%s", s_host->get(rows[at]) ? "ON" : "OFF");
+        else if (r.kind == TLK_DS_ROW_INT) snprintf(value, sizeof value, "%d", s_host->get(rows[at]));
+        else if (r.kind == TLK_DS_ROW_CHOICE) {
+            int v = s_host->get(rows[at]);
+            if (r.choices && v >= r.minimum && v <= r.maximum) snprintf(value, sizeof value, "%.23s", r.choices[v - r.minimum]);
+        }
+        int vlen = (int)strlen(value);
+        SmallText(16, y, r.label, 28 - (vlen ? vlen + 1 : 0), ink);
+        SmallText(W - 16 - vlen * 8, y, value, vlen, ink);
+    }
+    if (n > kVisible) {   /* where the cursor is in a list longer than the screen */
+        char at[24];
+        snprintf(at, sizeof at, "%d/%d", s_cursor + 1, n);
+        SmallText(W - 16 - (int)strlen(at) * 8, 28, at, 12, white);
+    }
+    const char *help = s_status[0] ? s_status : s_in_section ? "A SELECT   B BACK" : "A SELECT   B CLOSE";
+    int len = (int)strlen(help);
+    if (len > 30) len = 30;
+    SmallText((W - len * 8) / 2 / 8 * 8, kStatusY, help, 30, s_status[0] ? gold : white);
+    return true;
 }

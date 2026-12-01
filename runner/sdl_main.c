@@ -1252,7 +1252,7 @@ static void ReadBackWindow(int w, int h) {
 /* The presenter's overlay hook: the menu, drawn after the game picture (and
  * its shader) over the whole window, just before the swap. */
 static void DrawOverlay(int w, int h) {
-    if (s_menu_open && s_menu_imgui) TlkMenuImguiDraw(s_ui, &s_about);
+    if (s_menu_open && s_menu_imgui && !TlkDsMenuIsOpen()) TlkMenuImguiDraw(s_ui, &s_about);
     if (s_dump_req) ReadBackWindow(w, h);
 }
 #endif
@@ -1397,7 +1397,9 @@ static void DsFrame(void) {
 
 /* Draws it when it changed: exactly 4x on a 1024x768 panel, else the largest whole multiple, centred. */
 static void DsPresent(const char *dump) {
-    if (!s_ds_ren || (!s_ds_dirty && !dump)) return;
+    if (!s_ds_ren) return;
+    if (TlkDsMenuDraw()) s_ds_dirty = 1;
+    if (!s_ds_dirty && !dump) return;
     int dw = 0, dh = 0;
     SDL_GetCurrentRenderOutputSize(s_ds_ren, &dw, &dh);
     int k = SDL_min(dw / TLK_DS_WIDTH, dh / TLK_DS_HEIGHT);
@@ -1435,7 +1437,7 @@ static void Present(void) {
             DrawText(kWidth - 44, 8, t);
         }
         /* Without ImGui the same menu is drawn into the 256x224 picture. */
-        if (s_menu_open && !s_menu_imgui) recomp_runtime_ui_render_argb8888(s_ui, s_screen, kWidth, kHeight, kWidth * 4);
+        if (s_menu_open && !s_menu_imgui && !TlkDsMenuIsOpen()) recomp_runtime_ui_render_argb8888(s_ui, s_screen, kWidth, kHeight, kWidth * 4);
     }
     const int sc = s_hd && !s_rom_prompt && !PresetOn() ? s_hd_mode7 : 1, ww = s_rom_prompt ? 0 : WideWidth();
     const int tw = ww ? ww : kWidth * sc, th = ww ? kHeight : kHeight * sc;
@@ -1482,7 +1484,7 @@ static void Present(void) {
     if (shaded) SDL_SetGPURenderState(ren, NULL);
     else DrawScanlines(&dst);
     DrawTouchPad(dw, dh);
-    if (s_menu_open && s_menu_imgui) TlkMenuImguiDraw(s_ui, &s_about);
+    if (s_menu_open && s_menu_imgui && !TlkDsMenuIsOpen()) TlkMenuImguiDraw(s_ui, &s_about);
     if (s_dump_req) {   /* --dump-window: the rendered window, as with OpenGL */
         SDL_Surface *shot = SDL_RenderReadPixels(ren, NULL), *xrgb = NULL;
         if (shot) xrgb = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_XRGB8888);
@@ -1676,6 +1678,9 @@ static void TouchReset(void) {
 
 static void OpenMenu(void);
 static void CloseMenu(void);
+static void UiInput(RecompRuntimeUiInput in, int repeat);
+static void UiStatus(const char *text);
+static int UiConfirm(const RecompRuntimeUiItem *item, const char *prompt);
 
 /* While the menu is open the touch pad drives it, one input per press. */
 static void TouchMenuInput(uint16_t before, uint16_t now) {
@@ -1686,7 +1691,7 @@ static void TouchMenuInput(uint16_t before, uint16_t now) {
         { TLK_PAD_START, RECOMP_RUNTIME_UI_INPUT_TOGGLE } };
     uint16_t pressed = now & (uint16_t)~before;
     for (size_t i = 0; i < SDL_arraysize(kMap); i++)
-        if (pressed & kMap[i].bit) recomp_runtime_ui_handle_input(s_ui, kMap[i].in, 1, 0);
+        if (pressed & kMap[i].bit) UiInput(kMap[i].in, 0);
 }
 
 static SDL_Haptic *s_haptic;
@@ -2068,7 +2073,7 @@ static int MenuSet(void *ctx, const RecompRuntimeUiItem *item, int v) {
         if (r == R_LEVEL) s_sel_level = v;
         else s_sel_invul = v;
         StartLabel();
-        recomp_runtime_ui_set_status(s_ui, "Now Enter/A on Start");
+        UiStatus("Now Enter/A on Start");
         return 0;
     default: return 0;
     }
@@ -2090,11 +2095,9 @@ static int MenuEnabled(void *ctx, const RecompRuntimeUiItem *item) {
 
 static void MenuSave(void *ctx) {
     (void)ctx;
-    if (!SaveConfig()) recomp_runtime_ui_set_status(s_ui, "Cannot write the ini");
+    if (!SaveConfig()) UiStatus("Cannot write the ini");
 }
 
-static void OpenMenu(void) { recomp_runtime_ui_open(s_ui); }
-static void CloseMenu(void) { recomp_runtime_ui_close(s_ui); }
 
 /* The menu opened or closed (by a key, a row, or the menu itself). */
 static void MenuShown(void *ctx, int open) {
@@ -2130,7 +2133,7 @@ static int MenuRun(void *ctx, const RecompRuntimeUiItem *item) {
     }
     if (r >= R_SAVE0 && r < R_LOAD0 + kSlots) {
         char msg[64];
-        if (!SlotRow(r, msg, sizeof msg)) { recomp_runtime_ui_set_status(s_ui, msg); return 0; }
+        if (!SlotRow(r, msg, sizeof msg)) { UiStatus(msg); return 0; }
         CloseMenu();
         Toast(msg);
         return 1;
@@ -2145,12 +2148,12 @@ static int MenuRun(void *ctx, const RecompRuntimeUiItem *item) {
         return 1;
     case R_RESUME: CloseMenu(); return 1;
     case R_QUIT:
-        if (!recomp_runtime_ui_confirm(s_ui, item, "Press again to quit")) return 0;
+        if (!UiConfirm(item, "Press again to quit")) return 0;
         running = 0;
         return 1;
     case R_AUTHOR: case R_SOURCE:
         if (SDL_OpenURL(r == R_AUTHOR ? AUTHOR_URL : SOURCE_URL)) return 1;
-        recomp_runtime_ui_set_status(s_ui, "Cannot open the browser");
+        UiStatus("Cannot open the browser");
         return 0;
     default: return 0;
     }
@@ -2165,7 +2168,78 @@ static void BindDone(int bind) {
         MenuSave(NULL);
         snprintf(msg, sizeof msg, "%.47s", s_bind_label[s_key_sel]);
     } else snprintf(msg, sizeof msg, "Cancelled");
-    recomp_runtime_ui_set_status(s_ui, msg);
+    UiStatus(msg);
+}
+
+/* With two screens the settings are on the bottom one, in the game's own
+ * lettering (tlk_ds.c): the same rows, values and actions as recomp-ui's menu,
+ * which stays the menu of every other build. Rows that mean nothing on the
+ * handheld, or are switched off, are left out there. */
+static void DsRow(int i, TlkDsRow *out) {
+    const RecompRuntimeUiItem *it = &s_rows[i];
+    out->section = it->section;
+    out->label = it->label;
+    out->kind = it->type == RECOMP_RUNTIME_UI_BOOL ? TLK_DS_ROW_BOOL : it->type == RECOMP_RUNTIME_UI_INT ? TLK_DS_ROW_INT :
+                it->type == RECOMP_RUNTIME_UI_CHOICE ? TLK_DS_ROW_CHOICE : TLK_DS_ROW_ACTION;
+    out->minimum = it->minimum;
+    out->maximum = it->maximum;
+    out->step = it->step;
+    out->choices = it->choices;
+}
+
+static bool DsRowShown(int i) {
+    switch (i) {
+    case R_SCALE: case R_FULLSCREEN: case R_DIM: case R_OPACITY: case R_SHADER: case R_HD_MODE7:
+    case R_WIDE: case R_WIDE_HUD: case R_WIDE_SPAWN:
+    case R_TOUCH: case R_TOUCH_SIZE: case R_TOUCH_OPACITY: case R_TOUCH_HAPTICS:
+    case R_ABOUT: case R_AUTHOR: case R_SOURCE:
+        return false;
+    default: return MenuEnabled(NULL, &s_rows[i]) != 0;
+    }
+}
+
+static int DsGet(int i) { int v = 0; MenuGet(NULL, &s_rows[i], &v); return v; }
+static void DsSet(int i, int v) { if (MenuSet(NULL, &s_rows[i], v)) MenuSave(NULL); }
+static void DsRun(int i) { MenuRun(NULL, &s_rows[i]); }
+static void DsClosed(void) { MenuShown(NULL, 0); }
+static const TlkDsMenuHost kDsMenuHost = { R_COUNT, DsRow, DsRowShown, DsGet, DsSet, DsRun, DsClosed };
+
+static void OpenMenu(void) {
+    if (s_ds_ren && TlkDsEnabled()) {
+        TlkDsMenuOpen(&kDsMenuHost);
+        if (TlkDsMenuIsOpen()) { MenuShown(NULL, 1); return; }
+    }
+    recomp_runtime_ui_open(s_ui);
+}
+
+static void CloseMenu(void) {
+    if (TlkDsMenuIsOpen()) {
+        TlkDsMenuClose();
+        MenuShown(NULL, 0);
+    } else recomp_runtime_ui_close(s_ui);
+}
+
+static void UiStatus(const char *text) {
+    if (TlkDsMenuIsOpen()) TlkDsMenuStatus(text);
+    else recomp_runtime_ui_set_status(s_ui, text);
+}
+
+static int UiConfirm(const RecompRuntimeUiItem *item, const char *prompt) {
+    if (TlkDsMenuIsOpen()) return TlkDsMenuConfirm((int)(item - s_rows), prompt);
+    return recomp_runtime_ui_confirm(s_ui, item, prompt);
+}
+
+static void UiInput(RecompRuntimeUiInput in, int repeat) {
+    if (!TlkDsMenuIsOpen()) { recomp_runtime_ui_handle_input(s_ui, in, 1, repeat); return; }
+    switch (in) {
+    case RECOMP_RUNTIME_UI_INPUT_UP: TlkDsMenuPress(TLK_DS_MENU_UP); break;
+    case RECOMP_RUNTIME_UI_INPUT_DOWN: TlkDsMenuPress(TLK_DS_MENU_DOWN); break;
+    case RECOMP_RUNTIME_UI_INPUT_LEFT: TlkDsMenuPress(TLK_DS_MENU_LEFT); break;
+    case RECOMP_RUNTIME_UI_INPUT_RIGHT: TlkDsMenuPress(TLK_DS_MENU_RIGHT); break;
+    case RECOMP_RUNTIME_UI_INPUT_ACCEPT: TlkDsMenuPress(TLK_DS_MENU_ACCEPT); break;
+    case RECOMP_RUNTIME_UI_INPUT_BACK: TlkDsMenuPress(TLK_DS_MENU_BACK); break;
+    case RECOMP_RUNTIME_UI_INPUT_TOGGLE: TlkDsMenuPress(TLK_DS_MENU_CLOSE); break;
+    }
 }
 
 static void MenuCreate(void) {
@@ -2204,8 +2278,8 @@ static void MenuCreate(void) {
 /* Opens the menu on a section by its place in the list (--menu-page). */
 static void MenuOpenSection(int section) {
     OpenMenu();
-    for (int i = 0; i < section; i++) recomp_runtime_ui_handle_input(s_ui, RECOMP_RUNTIME_UI_INPUT_DOWN, 1, 0);
-    recomp_runtime_ui_handle_input(s_ui, RECOMP_RUNTIME_UI_INPUT_ACCEPT, 1, 0);
+    for (int i = 0; i < section; i++) UiInput(RECOMP_RUNTIME_UI_INPUT_DOWN, 0);
+    UiInput(RECOMP_RUNTIME_UI_INPUT_ACCEPT, 0);
 }
 /* A section's place in the menu: the menu lists sections in the order their first row comes in s_rows. */
 static int SectionOf(int row) {
@@ -2336,7 +2410,7 @@ static void HandleKey(const SDL_KeyboardEvent *ke) {
         else if (k == SDLK_RIGHT) in = RECOMP_RUNTIME_UI_INPUT_RIGHT;
         else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) in = RECOMP_RUNTIME_UI_INPUT_ACCEPT;
         else return;
-        recomp_runtime_ui_handle_input(s_ui, in, 1, ke->repeat);
+        UiInput(in, ke->repeat);
         return;
     }
     if (down && !ke->repeat) {
@@ -2404,7 +2478,7 @@ static void HandlePadButton(const SDL_GamepadButtonEvent *ge) {
     case SDL_GAMEPAD_BUTTON_GUIDE: in = RECOMP_RUNTIME_UI_INPUT_TOGGLE; break;
     default: return;
     }
-    recomp_runtime_ui_handle_input(s_ui, in, 1, 0);
+    UiInput(in, 0);
 }
 
 static void HandleEvent(const SDL_Event *ev) {
@@ -3130,7 +3204,8 @@ int main(int argc, char **argv) {
             menu_page = !strcmp(v, "saves") ? SectionOf(R_SAVE0)
                       : !strcmp(v, "controls") || !strcmp(v, "keys") ? SectionOf(R_BIND0)
                       : !strcmp(v, "level") ? SectionOf(R_LEVEL)
-                      : !strcmp(v, "about") ? SectionOf(R_ABOUT) : -1;
+                      : !strcmp(v, "about") ? SectionOf(R_ABOUT)
+                      : *v >= '0' && *v <= '9' ? atoi(v) : -1;   /* a section by its place in the list */
             i++;
         }
         else if (!strcmp(a, "--selftest-remap")) selftest = 1;
@@ -3308,7 +3383,11 @@ int main(int argc, char **argv) {
 
         if (s_menu_open) {   /* paused: keep presenting the last frame plus the overlay */
             Present();
-            if (dump_window && menu_shown) { DumpWindow(dump_window); running = 0; }   /* --menu-at screenshots */
+            if (dump_window && menu_shown) {   /* --menu-at screenshots */
+                DumpWindow(dump_window);
+                if (dump_bottom) DsPresent(dump_bottom);
+                running = 0;
+            }
             SDL_Delay(16);
             deadline = SDL_GetTicksNS();
             continue;

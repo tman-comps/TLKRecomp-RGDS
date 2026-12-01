@@ -47,4 +47,45 @@ bool TlkDsLoadIdle(const char *path);
 bool TlkDsIdleIsNew(void);
 bool TlkDsSaveIdle(const char *path);
 
+/* ── Settings on the bottom screen ──────────────────────────────────────────
+ * The host's settings rows drawn here in the game's own fonts (the title in
+ * the hand lettering, the rows in the options screen's 8x8 font), over the
+ * Pride Rock picture, and driven by the pad: a list of sections, then a
+ * section's rows. The top screen shows the paused game with nothing over it.
+ * The host owns the rows and what they do; this is only how they look and
+ * move. */
+typedef enum TlkDsRowKind { TLK_DS_ROW_BOOL, TLK_DS_ROW_INT, TLK_DS_ROW_CHOICE, TLK_DS_ROW_ACTION } TlkDsRowKind;
+typedef enum TlkDsMenuInput {
+    TLK_DS_MENU_UP, TLK_DS_MENU_DOWN, TLK_DS_MENU_LEFT, TLK_DS_MENU_RIGHT,
+    TLK_DS_MENU_ACCEPT, TLK_DS_MENU_BACK, TLK_DS_MENU_CLOSE
+} TlkDsMenuInput;
+
+typedef struct TlkDsRow {
+    const char *section, *label;
+    TlkDsRowKind kind;
+    int minimum, maximum, step;
+    const char *const *choices;   /* TLK_DS_ROW_CHOICE: maximum - minimum + 1 names */
+} TlkDsRow;
+
+typedef struct TlkDsMenuHost {
+    int rows;
+    void (*row)(int i, TlkDsRow *out);
+    bool (*shown)(int i);          /* a row left out here (not for this machine, or switched off) */
+    int (*get)(int i);
+    void (*set)(int i, int value); /* applies and saves */
+    void (*run)(int i);            /* an action row; may close the menu or set a status line */
+    void (*closed)(void);          /* the menu closed itself (Back at the top, or Close) */
+} TlkDsMenuHost;
+
+void TlkDsMenuOpen(const TlkDsMenuHost *host);
+void TlkDsMenuClose(void);         /* does not call host->closed */
+bool TlkDsMenuIsOpen(void);
+void TlkDsMenuPress(TlkDsMenuInput in);
+/* One line under the rows, until the cursor moves. */
+void TlkDsMenuStatus(const char *text);
+/* For an action that wants a second press: false the first time (and shows prompt), true the second. */
+bool TlkDsMenuConfirm(int row, const char *prompt);
+/* Draws the menu into the canvas when it changed; returns whether it did. */
+bool TlkDsMenuDraw(void);
+
 #endif
