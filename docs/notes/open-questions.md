@@ -4,6 +4,20 @@ Session of 30 Nov 2026. **No handheld was available**: everything below was done
 Linux PC (x86-64, Ubuntu 24.04), with the ARM64 build run under qemu-user. "Settled" means from
 the code or by running it there.
 
+## Checks run on the final code
+
+| Check | Result |
+| --- | --- |
+| Desktop build, 70 play tapes, recompiled against the interpreter at frame 5000 | 70 MATCH, 0 MISMATCH |
+| ARM64 build under qemu against the desktop build, same 70 tapes | 70 MATCH, 0 MISMATCH (picture and work RAM) |
+| The four committed speedrun tapes, recompiled against the interpreter (36,000 frames; All Bugs 60,000) | 4 MATCH |
+| Speedrun #6987 to frame 36,000 on ARM64 under qemu against the desktop build | Same picture and work RAM hash |
+| ARM64 recompiled against its own interpreter, frames 600 and 3000 | MATCH |
+| Unit tests; menu and remap self-test | 9 of 9; PASS |
+
+**Phase 1 check: passed.** **Phase 2 check: the tape half passed; the handheld half is open.**
+**Phase 3 check: passed** (hud.md). The exact commands and hashes are in `docs/devlog.md`, task RGDS.
+
 ## The brief's questions
 
 | Question | Answer | Basis |
@@ -27,7 +41,7 @@ the code or by running it there.
 | "The handheld does not support desktop OpenGL 3.3" | Correct, and it goes further: the binary linked to `libOpenGL.so`, which the device does not have, so it would not have started | Ten empty stand-in GL functions linked instead (`cmake/rgds_gl_stub.c`). No game or runner source changed |
 | "Reuse the Zelda 3 port's display approach" | That approach is in the firmware's SDL2 and cannot be reused by an SDL3 program | Stock SDL3 KMSDRM instead. See from-zelda3.md |
 | "The finished Zelda 3 port" | Its README says nothing in it has run on a device | Treated its device claims as unproven |
-| `docs/VERIFYING.md` lists frame 3000 as `89a48d6c4f12621b` | This tree gives `c897f389e65e0de5` at frame 3000 in compiled mode, in `--lle` mode, and on ARM64. Frame 600 matches the document | Not investigated. The three agree with each other, which is what the gate tests |
+| `docs/VERIFYING.md` lists frame 3000 as `89a48d6c4f12621b` | This tree gives `c897f389e65e0de5`, in compiled mode, in `--lle` mode and on ARM64. The devlog's newest entry lists `c897f389` too, so that line of VERIFYING.md is out of date | Left as it is |
 
 ## Changes to existing TLKRecomp files
 

@@ -2874,3 +2874,38 @@ scripts/build_android.sh                                           BUILD SUCCESS
 Checked on the Fold 7 over adb: PVM draws the title with no overlay over it, and the Graphics page shows Scanlines
 and HD Mode 7 greyed out with their notes. The phone's Scanlines note was shortened to fit the row. The states saved
 by the earlier build show as "another build's", as the build id intends.
+
+## Task RGDS: ARM64 Linux build for the RG DS Plus, and the HUD left out of the picture
+
+Phases 1 to 3 of `docs/lion-king-ds-brief.md` (2026-11-30). Notes: `docs/notes/`. No handheld was available: the
+ARM64 program ran under qemu-user only.
+
+**Build.** `scripts/build_rgds.sh` cross-compiles with the distribution's aarch64 gcc (`cmake/aarch64-linux-gnu.cmake`),
+against arm64 development files unpacked from Ubuntu `.deb`s and an SDL 3.4.10 built static with KMSDRM, OpenGL ES,
+ALSA and evdev only (BananaOS has SDL2 and no X11 or Wayland). The first link needed `libOpenGL.so.0`, which the
+device lacks: ten GL 1.x calls are named directly by the OpenGL presenter and `--dump-window`. `cmake/rgds_gl_stub.c`
+supplies them as empty functions through `OPENGL_gl_LIBRARY`; the C++ runtime is linked in. The binary needs `libc`,
+`libm` and the loader (newest symbol GLIBC_2.38). Packaged for BananaOS in `dist/` from `packaging/bananaos/`.
+
+**HUD.** `g_tlk_hide_hud` (`TLK_HIDE_HUD=1`) in `runner/tlk_game.c`: for the length of `TlkDrawPpuFrame`, the HUD's
+sprites (palette 0, priority 3, twelve tiles of the second name table, levels 0-9) get Y 240 in the PPU's OAM, then
+their values back. Off by default. `TLK_WRAM_DUMP` also writes `hl_ppu_<f>.bin` (VRAM, CGRAM, OAM, OBSEL).
+
+```
+scripts/check_all_tapes.sh -s (70 tapes, f5000)                    70 MATCH, 0 MISMATCH
+scripts/check_rgds_tapes.sh (arm64 under qemu vs x86_64, f5000)    70 MATCH, 0 MISMATCH (frame and WRAM)
+scripts/compare_modes.sh 600 3000, x86_64 and arm64                MATCH (57ccb8d5, c897f389), WRAM same
+compare_modes.sh -p 6987M / 6781M / 4735M .read.tape 36000         MATCH (d2a23a7d, 5dd24ec3, 948d717d), WRAM same
+compare_modes.sh -p allbugsF.read.tape 60000                       MATCH (ea5c32f3), WRAM same
+6987M to f36000, arm64 under qemu vs x86_64                        same frame d2a23a7d and WRAM 3de84199
+ctest 9/9; remap self-test PASS (0 failed)
+TLK_HIDE_HUD 1 vs 0, 14 level tapes + pause, gameover, attract     WRAM same on 17; pixels differ only in the three
+                                                                   HUD rectangles (levels 0-9), nowhere in 10-13
+arm64 tlk_sdl under qemu, SDL dummy video, packaged ini            window dump 1024x768, 4:3 edge to edge; the menu
+                                                                   drawn through SDL_Renderer, looked at
+build id, x86_64 and arm64                                         the same (lp64le)
+```
+
+Not run: anything on the device (KMSDRM, speed, sound, the pad); `check_idle_lle.sh`, `check_native_decomp.sh`,
+`check_state_resume.sh`, `check_allbugs.sh` and the BizHawk RAM comparisons, which need local files this checkout
+does not have. `make_play_tapes.py` (plain, `--task-t`, `--task-z`) made 70 tapes here, where the docs count 71.
