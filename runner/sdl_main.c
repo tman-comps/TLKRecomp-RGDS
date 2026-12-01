@@ -47,6 +47,7 @@
  *   --invul N             with --practice-level: debug-menu INVUL 0 off, 1 health, 2 lives
  *   --dump-window path    write the last presented window as PNG (with OpenGL: the
  *                         whole window at its size, shader and menu included)
+ *   --dump-bottom path    write the bottom screen's window as PNG (bottom_screen in the ini)
  *   --selftest-remap      drive the menu/remap/hotplug code with synthetic SDL
  *                         events and a virtual gamepad, print PASS/FAIL, exit
  *   --list-drivers        print the SDL version and the video/audio drivers
@@ -93,6 +94,7 @@
 #include "tlk_saveinfo.h"
 #include "tlk_build_id.h"
 #include "tlk_wide.h"
+#include "tlk_ds.h"
 
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
@@ -329,6 +331,20 @@ static int s_wide_spawn, s_wide_extra;
 static const char *const kWideSpawnChoices[] = { "as the game", "out of view" };
 static const char *const kWideChoices[] = { "off", "16:9", "21:9", "fit window" };
 static const char *const kWideIni[] = { "off", "16:9", "21:9", "adaptive" };
+/* Two screens (the Anbernic RG DS Plus): tlk_ds.c's 256x192 picture of the HUD
+ * in a second window, at the largest whole multiple that fits (4x on the
+ * 1024x768 panel), never smoothed. bottom_screen = auto opens it on a second
+ * display when there is one; window opens it as a plain window (to look at it
+ * on a PC). Needs the SDL renderer (opengl = 0). While it shows the HUD the
+ * top picture leaves the HUD out, unless top_hud = 1. Hashes and tapes are
+ * the same either way, apart from the HUD's pixels in the top picture. */
+static int s_ds, s_top_hud;
+static const char *const kDsIni[] = { "off", "auto", "window" };
+static SDL_Window *s_ds_win;
+static SDL_Renderer *s_ds_ren;
+static SDL_Texture *s_ds_tex;
+static int s_ds_dirty;
+extern int g_tlk_hide_hud;   /* tlk_game.c */
 static const char *const kWideHudChoices[] = { "in place", "at the edges" };
 static uint32_t s_wide_px[TLK_WIDE_MAX_WIDTH * TLK_WIDE_HEIGHT];
 static double s_wide_aspect;   /* aspect of the picture being shown, 0 when native */
@@ -411,6 +427,12 @@ static void LoadConfig(const char *path) {
             if (!s_wide && strcmp(v, "off")) fprintf(stderr, "config: unknown widescreen '%s' (off, 16:9, 21:9, adaptive)\n", v);
         }
         else if (!strcmp(k, "widescreen_hud")) s_wide_hud = strcmp(v, "in place") != 0;
+        else if (!strcmp(k, "bottom_screen")) {
+            s_ds = 0;
+            for (int i = 1; i < 3; i++) if (!strcmp(v, kDsIni[i])) s_ds = i;
+            if (!s_ds && strcmp(v, "off")) fprintf(stderr, "config: unknown bottom_screen '%s' (off, auto, window)\n", v);
+        }
+        else if (!strcmp(k, "top_hud")) s_top_hud = atoi(v) != 0;
         else if (!strcmp(k, "widescreen_enemies")) s_wide_spawn = !strcmp(v, "out of view");
         else if (!strcmp(k, "turbo_speed")) s_turbo_speed = SDL_clamp(atoi(v), 2, 16);
         else if (!strcmp(k, "speedrun")) s_practice = !strcmp(v, "practice");
@@ -467,6 +489,9 @@ static int SaveConfig(void) {
     fprintf(f, "; widescreen enemies: \"as the game\" or \"out of view\" (created beyond the wider picture;\n"
                "; changes the game, so recordings and tapes made without it do not replay)\nwidescreen_enemies = %s\n",
             kWideSpawnChoices[s_wide_spawn]);
+    fprintf(f, "; two screens: the HUD on a second display (off, auto, or window to try it on a PC; needs opengl = 0),\n"
+               "; and whether the top picture keeps its HUD as well (1) or leaves it to the bottom screen (0)\n"
+               "bottom_screen = %s\ntop_hud = %d\n", kDsIni[s_ds], s_top_hud);
     fprintf(f, "; hold turbo to run turbo_speed times faster\nturbo_speed = %d\n", s_turbo_speed);
     fprintf(f, "speedrun = %s\n", s_practice ? "practice" : "off");
     fprintf(f, "; settings menu: game dimming and panel opacity, percent\nmenu_dim = %d\nmenu_opacity = %d\n",
@@ -1309,6 +1334,92 @@ static void ComposeWide(uint8_t *dst, int pitch, int w) {
 
 static void DrawTouchPad(int dw, int dh);
 
+/* The bottom screen's window: on the display the game is not on, fullscreen;
+ * or, asked for as a window, 4x beside the game. */
+static void DsOpen(void) {
+    if (!s_ds || s_gl_on || !win) return;
+    int n = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&n), mine = SDL_GetDisplayForWindow(win), other = 0;
+    for (int i = 0; ids && i < n; i++)
+        if (ids[i] != mine && !other) other = ids[i];
+    SDL_free(ids);
+    if (s_ds == 1 && !other) { fprintf(stderr, "bottom screen: no second display\n"); return; }
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "The Lion King: bottom screen");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, TLK_DS_WIDTH * 4);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, TLK_DS_HEIGHT * 4);
+    if (s_ds == 1) {
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_UNDEFINED_DISPLAY(other));
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_UNDEFINED_DISPLAY(other));
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+    }
+    s_ds_win = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    s_ds_ren = s_ds_win ? SDL_CreateRenderer(s_ds_win, NULL) : NULL;
+    if (s_ds_ren) s_ds_tex = SDL_CreateTexture(s_ds_ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                               TLK_DS_WIDTH, TLK_DS_HEIGHT);
+    if (!s_ds_tex) {
+        fprintf(stderr, "bottom screen: %s\n", SDL_GetError());
+        if (s_ds_ren) SDL_DestroyRenderer(s_ds_ren);
+        if (s_ds_win) SDL_DestroyWindow(s_ds_win);
+        s_ds_ren = NULL;
+        s_ds_win = NULL;
+        return;
+    }
+    SDL_SetTextureBlendMode(s_ds_tex, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(s_ds_tex, SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderVSync(s_ds_ren, 0);   /* the game's window paces the frame; this one must not wait as well */
+    s_ds_dirty = 1;
+    printf("bottom_screen=%s display=%u\n", SDL_GetRendererName(s_ds_ren), (unsigned)SDL_GetDisplayForWindow(s_ds_win));
+}
+
+static void DsClose(void) {
+    if (s_ds_tex) SDL_DestroyTexture(s_ds_tex);
+    if (s_ds_ren) SDL_DestroyRenderer(s_ds_ren);
+    if (s_ds_win) SDL_DestroyWindow(s_ds_win);
+    s_ds_tex = NULL;
+    s_ds_ren = NULL;
+    s_ds_win = NULL;
+}
+
+/* Once per emulated frame, after the picture is drawn: the bottom screen's
+ * picture for it, and whether the next top picture leaves the HUD out. */
+static void DsFrame(void) {
+    if (!s_ds_ren) return;
+    if (TlkDsEndFrame() || frame % 60 == 0) s_ds_dirty = 1;   /* and once a second, for a window that was covered */
+    g_tlk_hide_hud = !s_top_hud && TlkDsShowsHud();
+    if (TlkDsIdleIsNew()) {
+        char path[1100];
+        SidePath("tlk_ds_idle.bin", path, sizeof path);
+        TlkDsSaveIdle(path);
+    }
+}
+
+/* Draws it when it changed: exactly 4x on a 1024x768 panel, else the largest whole multiple, centred. */
+static void DsPresent(const char *dump) {
+    if (!s_ds_ren || (!s_ds_dirty && !dump)) return;
+    int dw = 0, dh = 0;
+    SDL_GetCurrentRenderOutputSize(s_ds_ren, &dw, &dh);
+    int k = SDL_min(dw / TLK_DS_WIDTH, dh / TLK_DS_HEIGHT);
+    if (k < 1) k = 1;
+    SDL_FRect dst = { (float)((dw - TLK_DS_WIDTH * k) / 2), (float)((dh - TLK_DS_HEIGHT * k) / 2),
+                      (float)(TLK_DS_WIDTH * k), (float)(TLK_DS_HEIGHT * k) };
+    SDL_UpdateTexture(s_ds_tex, NULL, TlkDsCanvas(), TLK_DS_WIDTH * 4);
+    SDL_SetRenderDrawColor(s_ds_ren, 0, 0, 0, 255);
+    SDL_RenderClear(s_ds_ren);
+    SDL_RenderTexture(s_ds_ren, s_ds_tex, NULL, &dst);
+    if (dump) {   /* --dump-bottom: the window as rendered */
+        SDL_Surface *shot = SDL_RenderReadPixels(s_ds_ren, NULL), *xrgb = NULL;
+        if (shot) xrgb = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_XRGB8888);
+        if (xrgb && WritePng(dump, (const uint8_t *)xrgb->pixels, xrgb->w, xrgb->h, xrgb->pitch)) printf("dump_bottom=%s\n", dump);
+        else fprintf(stderr, "dump-bottom: cannot write %s\n", dump);
+        SDL_DestroySurface(xrgb);
+        SDL_DestroySurface(shot);
+    }
+    SDL_RenderPresent(s_ds_ren);
+    s_ds_dirty = 0;
+}
+
 /* Shows s_pixels plus the overlay (menu when open, toast, turbo tag) and the touch pad. */
 static void Present(void) {
     if (s_rom_prompt) DrawRomPrompt();   /* before the game starts: no PPU picture, WRAM or overlays yet */
@@ -1380,6 +1491,7 @@ static void Present(void) {
         SDL_DestroySurface(shot);
     }
     SDL_RenderPresent(ren);
+    DsPresent(NULL);
 }
 
 static void SetVsync(void) {
@@ -1448,6 +1560,7 @@ static int OpenVideo(void) {
         TlkAssetPath("assets/fonts/LatoLatin-Regular.ttf", font, sizeof font);
         s_menu_imgui = TlkMenuImguiInit(win, ren, font, 18.0f);
         if (!s_menu_imgui) fprintf(stderr, "menu: Dear ImGui did not start; drawing it in the game picture\n");
+        DsOpen();
     }
     return 1;
 }
@@ -1728,7 +1841,7 @@ static void DrawTouchPad(int dw, int dh) {
 enum { kSlots = 4 };
 enum {
     R_SAVE0, R_LOAD0 = R_SAVE0 + kSlots,
-    R_SCALE = R_LOAD0 + kSlots, R_FULLSCREEN, R_VSYNC, R_ASPECT, R_DIM, R_OPACITY,
+    R_SCALE = R_LOAD0 + kSlots, R_FULLSCREEN, R_VSYNC, R_ASPECT, R_TOP_HUD, R_DIM, R_OPACITY,
     R_SHADER, R_SCANLINES, R_HD_MODE7, R_WIDE, R_WIDE_HUD, R_WIDE_SPAWN, R_SMOOTH, R_INTEGER,
     R_AUDIO, R_VOLUME,
     R_TOUCH, R_TOUCH_SIZE, R_TOUCH_OPACITY, R_TOUCH_HAPTICS,
@@ -1788,6 +1901,8 @@ static RecompRuntimeUiItem s_rows[R_COUNT] = {
                          "Pace to the display, not the 60.1 Hz clock.", BOOL, 0, 1, 1, NULL, 0),
     [R_ASPECT] = MENU_ROW("tlk.aspect", "Display", "Aspect",
                           "Picture shape: a TV, or square pixels.", CHOICE, 0, 2, 1, kAspectChoices, 3),
+    [R_TOP_HUD] = MENU_ROW("tlk.top_hud", "Display", "HUD on the top screen",
+                           "With two screens: health, roar and lives up here as well.", BOOL, 0, 1, 1, NULL, 0),
     [R_DIM] = MENU_ROW(RECOMP_RUNTIME_UI_KEY_MENU_DIM, "Display", "Game dimming",
                        "How dark the game is behind the menu.", INT, 0, 100, 10, NULL, 0),
     [R_OPACITY] = MENU_ROW(RECOMP_RUNTIME_UI_KEY_MENU_OPACITY, "Display", "Menu opacity",
@@ -1887,6 +2002,7 @@ static int MenuGet(void *ctx, const RecompRuntimeUiItem *item, int *v) {
     case R_SCALE: *v = s_scale; break;
     case R_FULLSCREEN: *v = s_fullscreen; break;
     case R_VSYNC: *v = s_vsync; break;
+    case R_TOP_HUD: *v = s_top_hud; break;
     case R_ASPECT: *v = SnesDisplayAspect_Clamp(s_aspect); break;
     case R_DIM: *v = s_menu_dim; break;
     case R_OPACITY: *v = s_menu_opacity; break;
@@ -1919,6 +2035,7 @@ static int MenuSet(void *ctx, const RecompRuntimeUiItem *item, int v) {
     case R_SCALE: s_scale = v; SizeWindow(); break;
     case R_FULLSCREEN: s_fullscreen = v; SDL_SetWindowFullscreen(win, s_fullscreen); break;
     case R_VSYNC: s_vsync = v; SetVsync(); break;
+    case R_TOP_HUD: s_top_hud = v; break;
     case R_ASPECT: s_aspect = v; ApplyVideoConfig(); SizeWindow(); break;
     case R_DIM: s_menu_dim = v; ApplyBackdrop(); break;
     case R_OPACITY: s_menu_opacity = v; ApplyBackdrop(); break;
@@ -1963,6 +2080,7 @@ static int MenuEnabled(void *ctx, const RecompRuntimeUiItem *item) {
     switch ((int)(item - s_rows)) {
     case R_SHADER: return s_gl_on || s_gpu_shaders;
     case R_SCANLINES: return !s_gl_on && !PresetOn();
+    case R_TOP_HUD: return s_ds_ren != NULL;
     case R_HD_MODE7: return !PresetOn();
     case R_ABOUT: return s_menu_imgui;
     case R_LOAD0: case R_LOAD0 + 1: case R_LOAD0 + 2: case R_LOAD0 + 3: return s_slot_loadable[item - s_rows - R_LOAD0];
@@ -2167,6 +2285,7 @@ static int LoadStateLive(const char *path) {
     if (!tlk_state_load(path, &hf)) return 0;
     AutosaveRestart();
     TlkWideReset();
+    TlkDsReset();
     if (input_path && !s_polled) frame = (long)hf;
     RecStop("a savestate was loaded (the recording replays only up to here)");
     audio_acc = 0;
@@ -2942,7 +3061,7 @@ int main(int argc, char **argv) {
 #endif
     long frames = 0, save_at = -1, load_at = -1, menu_at = -1;
     int practice_level = -1, menu_shown = 0;
-    const char *dump_window = NULL;
+    const char *dump_window = NULL, *dump_bottom = NULL;
     int cli_scale = 0, cli_fs = 0, no_audio = 0, no_record = 0;
     const char *record_path = NULL;
     double wav_seconds = 10.0;
@@ -3019,6 +3138,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--practice-level") && v) { practice_level = atoi(v); i++; }
         else if (!strcmp(a, "--invul") && v) { s_sel_invul = atoi(v); if (s_sel_invul < 0 || s_sel_invul > 2) s_sel_invul = 0; i++; }
         else if (!strcmp(a, "--dump-window") && v) { dump_window = v; i++; }
+        else if (!strcmp(a, "--dump-bottom") && v) { dump_bottom = v; i++; }
         else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { Usage(); return 0; }
         else { Usage(); return 2; }
     }
@@ -3111,6 +3231,13 @@ int main(int argc, char **argv) {
     if (!SnesInit(rom, (int)rom_size)) { fprintf(stderr, "snesrecomp rejected the ROM\n"); return 4; }
     ApplyHdMode7();
     TlkWideSetRom(rom, rom_size);
+    TlkDsSetRom(rom, rom_size);
+    TlkDsEnable(s_ds_ren != NULL);
+    if (TlkDsEnabled()) {   /* the Pride Rock picture kept from an earlier run */
+        char idle[1100];
+        SidePath("tlk_ds_idle.bin", idle, sizeof idle);
+        TlkDsLoadIdle(idle);
+    }
     TlkWideEnable(s_wide != 0);   /* after SnesInit: the interp bridge hook table is runtime state */
     if (s_polled) {
         interp_bridge_add_pre_opcode_hook(0xC0A07C, PollHook);
@@ -3200,6 +3327,7 @@ int main(int argc, char **argv) {
         PpuBeginDrawing(g_ppu, s_pixels, kWidth * kBpp, kPpuRenderFlags_NewRenderer);
         kTlkGameInfo.draw_ppu_frame();
         TlkWideEndFrame(s_pixels);
+        DsFrame();
         frame++;
         if (s_practice) PracticeFrame((uint16_t)pad);
         AutosaveTick();
@@ -3213,6 +3341,7 @@ int main(int argc, char **argv) {
             uint32_t hf = 0;
             if (!StateFromThisBuild(load_at_path) || !tlk_state_load(load_at_path, &hf)) { fprintf(stderr, "cannot load state %s\n", load_at_path); return 8; }
             TlkWideReset();
+            TlkDsReset();
             AutosaveRestart();
             printf("loaded_state=%s at_frame=%ld -> %u\n", load_at_path, frame, hf);
             frame = (long)hf;
@@ -3283,6 +3412,7 @@ int main(int argc, char **argv) {
 
         if (shown || (dump_window && frames > 0 && frame >= frames)) Present();
         if (dump_window && frames > 0 && frame >= frames) DumpWindow(dump_window);
+        if (dump_bottom && frames > 0 && frame >= frames) DsPresent(dump_bottom);
 
         if (frames > 0 && frame >= frames) break;
 
@@ -3321,6 +3451,7 @@ int main(int argc, char **argv) {
     if (tex) SDL_DestroyTexture(tex);
     if (s_scan_tex) SDL_DestroyTexture(s_scan_tex);
     TlkGpuShaderQuit();
+    DsClose();
     if (ren) SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
     SDL_Quit();

@@ -41,6 +41,7 @@
 #include "verified_rom.h"
 #include "tlk_savestate.h"
 #include "tlk_wide.h"
+#include "tlk_ds.h"
 
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
@@ -313,7 +314,9 @@ static void Usage(void) {
         "                    [--ram-log path] [--log path]\n"
         "                    [--interp-targets file] [--lle]\n"
         "                    [--save-at N state] [--load state]\n"
-        "                    [--wide W [--wide-hud] [--wide-png path] [--wide-spawn]]\n");
+        "                    [--wide W [--wide-hud] [--wide-png path] [--wide-spawn]]\n"
+        "                    [--ds-png path]   the bottom screen (tlk_ds.c) after the last frame,\n"
+        "                                      and with --dump-every at those frames too\n");
 }
 
 int main(int argc, char **argv) {
@@ -324,6 +327,7 @@ int main(int argc, char **argv) {
     /* --wide W: run tlk_wide.c's compositor every frame at width W and report
      * how its centre compares with the PPU's picture (presentation only). */
     int wide = 0, wide_hud = 0, wide_spawn = 0;
+    const char *ds_png = NULL;
     const char *wide_png = NULL;
 
     for (int i = 1; i < argc; i++) {
@@ -342,6 +346,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--lle")) setenv("SNESRECOMP_LLE_BOUNCE", "0", 1);
         else if (!strcmp(a, "--wide") && v) { wide = atoi(v); i++; }
         else if (!strcmp(a, "--wide-hud")) wide_hud = 1;
+        else if (!strcmp(a, "--ds-png") && i + 1 < argc) ds_png = argv[++i];
         else if (!strcmp(a, "--wide-spawn")) wide_spawn = 1;   /* changes the game: hashes differ */
         else if (!strcmp(a, "--wide-png") && v) { wide_png = v; i++; }
         else if ((!strcmp(a, "--log") || !strcmp(a, "--coverage-log")) && v) { log_path = v; i++; }
@@ -393,6 +398,7 @@ int main(int argc, char **argv) {
     unsigned long long wide_mismatch = 0, wide_margin_obj = 0;
     long wide_first_bad = -1;
     if (wide) { TlkWideSetRom(rom, rom_size); TlkWideEnable(true); }
+    if (ds_png) { TlkDsSetRom(rom, rom_size); TlkDsEnable(true); }
     if (wide && wide_spawn) TlkWideSetSpawnLead((wide - 256) / 2);
     /* Logs are opened "wb" so a Windows build writes the same bytes (no CRLF). */
     FILE *ram_log = ram_log_path ? fopen(ram_log_path, "wb") : NULL;
@@ -483,6 +489,14 @@ int main(int argc, char **argv) {
                 WritePng(p, (const uint8_t *)wide_px, wide, kHeight, wide * kBpp);
             }
         }
+        if (ds_png) {   /* the bottom screen, as tlk_sdl shows it */
+            TlkDsEndFrame();
+            if (dump_every > 0 && (frame + 1) % dump_every == 0) {
+                char p[1024];
+                StemPath(p, sizeof p, ds_png, frame + 1);
+                WritePng(p, (const uint8_t *)TlkDsCanvas(), TLK_DS_WIDTH, TLK_DS_HEIGHT, TLK_DS_WIDTH * 4);
+            }
+        }
         if (g_fail) { fprintf(stderr, "runtime failure (g_fail) at frame %ld\n", frame); break; }
         if (save_path && frame + 1 == save_at) {
             if (!tlk_state_save(save_path, (uint32_t)(frame + 1))) { fprintf(stderr, "cannot save state %s\n", save_path); return 8; }
@@ -501,6 +515,8 @@ int main(int argc, char **argv) {
         }
     }
     long ran = frame < frames ? frame + 1 : frames;
+    if (ds_png && WritePng(ds_png, (const uint8_t *)TlkDsCanvas(), TLK_DS_WIDTH, TLK_DS_HEIGHT, TLK_DS_WIDTH * 4))
+        printf("ds_png=%s\n", ds_png);
     TlkRomMapWrite();
     TlkCallPairWrite();
 

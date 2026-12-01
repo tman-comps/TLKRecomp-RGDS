@@ -1,8 +1,8 @@
 The Lion King DS for BananaOS / Anbernic RG DS Plus.
 
 The Lion King (SNES, USA) as a native ARM64 program: kinduff's TLKRecomp, a static recompilation
-built with snesrecomp, with its own SDL3. This package shows the game on the top panel in 4:3.
-The bottom-screen HUD is not in this build yet. Work in progress. Personal use only: snesrecomp's
+built with snesrecomp, with its own SDL3. The game is on the top panel in 4:3; health, roar and
+lives are on the bottom panel. Work in progress, not yet proven on a handheld. Personal use only: snesrecomp's
 licence (PolyForm Noncommercial) does not allow selling builds.
 
 Install
@@ -19,4 +19,5 @@ Saves: the game has no battery save. tlk_autosave.state is written every minute 
 quitting, and loaded on the next start. Four save-state slots are in the menu.
 
 Updating: unzip a newer package over this folder. Settings, button mapping and saves are kept.
-If it stops at the start, read lionking-ds/log.txt.
+If it stops at the start, read lionking-ds/log.txt. To try the top panel alone, set
+bottom_screen = off in lionking-ds/tlk_sdl.ini (HUD back on top: top_hud = 1).
