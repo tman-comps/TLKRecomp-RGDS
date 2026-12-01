@@ -2472,8 +2472,9 @@ static void HandlePadButton(const SDL_GamepadButtonEvent *ge) {
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: in = RECOMP_RUNTIME_UI_INPUT_DOWN; break;
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: in = RECOMP_RUNTIME_UI_INPUT_LEFT; break;
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: in = RECOMP_RUNTIME_UI_INPUT_RIGHT; break;
-    case SDL_GAMEPAD_BUTTON_SOUTH: in = RECOMP_RUNTIME_UI_INPUT_ACCEPT; break;
-    case SDL_GAMEPAD_BUTTON_EAST: in = RECOMP_RUNTIME_UI_INPUT_BACK; break;
+    /* The bottom-screen settings are for a pad lettered as the SNES's: A on the right selects, B below goes back. */
+    case SDL_GAMEPAD_BUTTON_SOUTH: in = TlkDsMenuIsOpen() ? RECOMP_RUNTIME_UI_INPUT_BACK : RECOMP_RUNTIME_UI_INPUT_ACCEPT; break;
+    case SDL_GAMEPAD_BUTTON_EAST: in = TlkDsMenuIsOpen() ? RECOMP_RUNTIME_UI_INPUT_ACCEPT : RECOMP_RUNTIME_UI_INPUT_BACK; break;
     case SDL_GAMEPAD_BUTTON_START:
     case SDL_GAMEPAD_BUTTON_GUIDE: in = RECOMP_RUNTIME_UI_INPUT_TOGGLE; break;
     default: return;
