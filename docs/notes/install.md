@@ -5,7 +5,9 @@ program was run under emulation on a PC (qemu-user), where it passes the tapes a
 1024x768 picture in 4:3. Whether it starts on the device, how fast it runs and whether sound
 works are the Phase 2 check still open: see "To check on the device".
 
-This build shows the game on the **top screen only**. The bottom-screen HUD is Phase 4.
+The game is on the top screen; health, roar and lives are on the bottom one, and so are the
+settings (bottom-screen.md). To run the top screen alone, set `bottom_screen = off` in
+`tlk_sdl.ini`.
 
 ## Build
 
@@ -55,6 +57,7 @@ ports/
     tlk_autosave.state  .json  .png   written by the game; resumed on the next start
     tlk_slot1.state ... tlk_slot4.state   save states made in the menu
     tlk_practice_boot.state           made on a start from the title, used by Level select
+    tlk_ds_idle.bin                   the bottom screen's Pride Rock picture, kept from the title
     last_session.rec                  input recording of a run started from the title
     log.txt                           written on every run
 ```
@@ -69,10 +72,12 @@ If it does not start, read `ports/lionking-ds/log.txt`.
 
 ## Settings and saves
 
-- **Menu:** Select+Start. D-pad moves, A selects, B goes back. Display, sound, button mapping,
+- **Menu:** Select+Start. It appears on the bottom screen; the top shows the paused game. D-pad
+  moves and changes values, A selects, B goes back, Start closes. Display, sound, button mapping,
   save states, level select and Quit are there. Every change is saved to `tlk_sdl.ini` at once.
 - **Packaged defaults:** fullscreen, `aspect = 4:3`, `opengl = 0`, `smooth = 0`, vsync on,
-  48 kHz sound, widescreen off, touch pad off, an autosave every 60 seconds.
+  48 kHz sound, widescreen off, touch pad off, an autosave every 60 seconds,
+  `bottom_screen = auto`, `top_hud = 0`.
 - **Saves:** the game has no battery save. The autosave is written every minute of play inside a
   level and on quitting, and the launcher loads it on the next start. Delete
   `tlk_autosave.state` to start from the title. Four save-state slots are in the menu.
@@ -93,7 +98,8 @@ SDL3, which BananaOS does not have, so the binary carries SDL3 and the launcher 
 | `SDL_AUDIO_DRIVER=alsa` | BananaOS has ALSA and no sound server |
 | `SDL_GAMECONTROLLERCONFIG` | PortMaster's mapping for the built-in pad; SDL3 reads the same variable |
 
-The bottom panel stays dark: BananaOS's `run-port` switches its backlight off for every port.
+BananaOS's `run-port` switches the bottom panel's backlight off for every port, so the launcher
+turns it back on with the same three lines the Zelda 3 DS launcher uses (`one-panel`).
 
 ## What the binary needs from the device
 
@@ -112,9 +118,13 @@ The bottom panel stays dark: BananaOS's `run-port` switches its backlight off fo
 - [ ] It starts and shows the title on the **top** panel. If the picture is on the bottom panel,
       the connector name is wrong: try `BANANA_TOP=DSI-1` in the launcher
 - [ ] The picture fills the panel edge to edge, no bars
+- [ ] The bottom panel lights up and shows the Pride Rock picture, then the HUD inside a level
+- [ ] Health, roar and lives on the bottom follow the game; the top screen has no HUD
+- [ ] Select+Start shows the settings on the bottom panel, and they work with the pad
+- [ ] If the bottom panel stays dark or the game does not start: set `bottom_screen = off`, try again, and send `log.txt` from both tries
 - [ ] Full speed: no slow music, no stutter. On quitting, `log.txt` ends with `fps=`, `audio_underruns=` and `late_resyncs=`
 - [ ] Sound plays
-- [ ] The pad works, and Select+Start opens the menu
+- [ ] The pad works
 - [ ] Quit from the menu returns to BananaOS, and the next start resumes the level
 - [ ] Try `smooth = 1` against `smooth = 0` while the screen scrolls up and down; say which looks better
 - [ ] Write down the BananaOS version

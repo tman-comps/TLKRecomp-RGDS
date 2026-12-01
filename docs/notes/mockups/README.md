@@ -1,7 +1,8 @@
 # Bottom-screen mock-ups
 
 256x192, saved at exactly 4x (1024x768). Made by `tools/rgds/make_mockups.py` from frames and
-PPU memory of the running game; every graphic is the game's own. Not wired to the game yet.
+PPU memory of the running game; every graphic is the game's own. Mock-up 3 is now built:
+see `../bottom-screen.md`.
 
 | File | Layout |
 | --- | --- |

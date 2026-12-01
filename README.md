@@ -356,9 +356,9 @@ setup and the protocol for writing another store.
 
 This repository is a port of TLKRecomp to the Anbernic RG DS Plus running BananaOS, as a dual-screen game: the
 game in 4:3 on the top panel, the HUD on the bottom one. It is work in progress and **has not been run on a
-handheld yet**. So far there is an ARM64 Linux build with its own SDL3, packaged as a BananaOS port
-(`scripts/build_rgds.sh`), showing the game on the top panel; it passes the tapes under emulation on a PC. The
-bottom screen is not built.
+handheld yet**. There is an ARM64 Linux build with its own SDL3, packaged as a BananaOS port
+(`scripts/build_rgds.sh`); it passes the tapes under emulation on a PC. The bottom screen shows health, roar and
+lives from the game's own graphics, and the settings in the game's own lettering; both were checked on a PC only.
 
 | Read | For |
 |---|---|
@@ -366,6 +366,7 @@ bottom screen is not built.
 | `docs/notes/install.md` | building the package and where its files go on the SD card |
 | `docs/notes/from-zelda3.md` | what carries over from the Zelda 3 port for the same handheld |
 | `docs/notes/hud.md` | where health, roar and lives are, how the HUD is drawn and hidden |
+| `docs/notes/bottom-screen.md` | the bottom screen and its settings as built |
 | `docs/notes/open-questions.md` | what is settled and what still needs the device |
 
 The port builds on [TLKRecomp](https://github.com/kinduff/TLKRecomp) by kinduff (this tree),

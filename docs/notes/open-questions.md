@@ -77,10 +77,16 @@ Everything else is new files: `cmake/aarch64-linux-gnu.cmake`, `cmake/rgds_gl_st
 | The settings menu (TLKRecomp's desktop-style overlay) | Replace it in Phase 4 with a settings screen on the 256x192 bottom canvas, in the game's own lettering |
 | The bonus stages' own HUD (bug counter, countdown timer) | Stays on the top screen in version 1 |
 
-**Phase 4 unknowns, from the code**
+**Phase 4, built on 1 Dec 2026 ahead of the device test (bottom-screen.md)**
 
-- [ ] Two fullscreen windows on two KMSDRM displays with one renderer each: allowed by SDL3's code, untried
+- [x] The 256x192 bottom picture from live game state, shown at 4x in a second window
+- [x] Top-screen HUD hidden while the bottom shows it, with a setting to restore it
+- [x] Idle picture for the title, menus and cutscenes
+- [x] The adult head and all ten level names (they come from the game as it runs)
+- [x] ROAR and HEALTH labels: the hand lettering is a plain font in the ROM, so no captures are needed
+- [x] The settings on the bottom screen in the game's own fonts
+- [ ] Two fullscreen windows on two KMSDRM displays: allowed by SDL3's code, **untried on the device**
 - [ ] Health above 4 units: what the meter looks like
-- [ ] The ROAR and HEALTH labels use the level-name lettering. A level loads only its own name's letters, so the labels need the lettering's source in the ROM (not located yet) or two small pictures captured once and kept
-- [ ] The adult head and the names of levels 3 and 5 to 9 were not captured (the capture frame was too early for those levels)
 - [ ] End-of-level and ending sequences with the HUD hidden
+- [ ] A full level on the handheld: damage, a roar, a lost life and a level change (the brief's Phase 4 check)
+- [ ] Owner: may screenshots of the built screens be committed, as the mock-ups were? They are kept out of git for now
