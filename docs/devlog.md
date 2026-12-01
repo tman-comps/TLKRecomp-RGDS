@@ -2909,3 +2909,40 @@ build id, x86_64 and arm64                                         the same (lp6
 Not run: anything on the device (KMSDRM, speed, sound, the pad); `check_idle_lle.sh`, `check_native_decomp.sh`,
 `check_state_resume.sh`, `check_allbugs.sh` and the BizHawk RAM comparisons, which need local files this checkout
 does not have. `make_play_tapes.py` (plain, `--task-t`, `--task-z`) made 70 tapes here, where the docs count 71.
+
+## Task DS: the bottom screen and its settings
+
+Phase 4 of `docs/lion-king-ds-brief.md`, built 2026-12-01 ahead of the first run on a handheld (owner's call).
+`docs/notes/bottom-screen.md` describes it. PC only: the desktop build, and the ARM64 build under qemu-user.
+
+**Picture.** `runner/tlk_ds.c` draws 256x192: the HUD's sprites decoded from VRAM and sprite palette 0 (meters, head
+and digit at 2x), ROAR and HEALTH in the 16x16 lettering at ROM file `$2888EF`, the level's name from the game's own
+name sprites (matched tile for tile against that lettering, taken once they hold still for 8 frames), over the
+level's scenery. The scenery and the title's Pride Rock picture are `draw_ppu_frame` called once more into a private
+buffer with every sprite at Y 240 (`g_tlk_hide_hud = 2`, the raster observer unhooked for the call). Drawing the
+field twice does not disturb the first: hashes below.
+
+**Player.** `bottom_screen = off|auto|window` and `top_hud = 0|1` in the ini; a second window and SDL_Renderer on the
+other display (SDL renderer path only), the texture nearest at the largest whole multiple, presented only when the
+picture changed and once a second. `g_tlk_hide_hud` is set while the bottom shows the HUD. With a bottom screen the
+menu is `tlk_ds.c`'s, in the lettering and the options screen's 8x8 font (ROM file `$04024F`), fed the same rows and
+callbacks as recomp-ui's, which every other build keeps; A (east) accepts and B (south) goes back there.
+
+```
+scripts/check_all_tapes.sh -s (70 tapes, f5000)                    70 MATCH, 0 MISMATCH
+scripts/check_rgds_tapes.sh (arm64 under qemu vs x86_64, f5000)    70 MATCH, 0 MISMATCH
+scripts/compare_modes.sh 600 3000                                  MATCH (57ccb8d5, c897f389), WRAM same
+compare_modes.sh -p 6987M / 6781M / 4735M 36000, allbugsF 60000    MATCH (d2a23a7d, 5dd24ec3, 948d717d, ea5c32f3)
+tlk_headless --ds-png vs without, 8 tapes, f5000                   same frame and WRAM hashes on all 8
+tlk_sdl bottom_screen = window vs off, l00_random f2300            WRAM same (5686c1b9); frame differs by the HUD
+arm64 tlk_sdl under qemu, both windows and a settings page         byte-identical PNGs to x86_64
+bottom window, 1024x768                                            every 4x4 block uniform
+ctest 9/9; remap self-test PASS (0 failed)
+headless, 4000 frames of l00_random                                6.9 s without --ds-png, 7.3 s with
+```
+
+The hashes are the ones task RGDS recorded: nothing in the game's path moved. The tape gates ran on the headless
+hosts of commit 10da337; the two later source commits touch `runner/sdl_main.c` only.
+
+Not run: anything on the device; the settings with a real pad (opened with `--menu-at --menu-page N`); KMSDRM with
+two displays; the end-of-level and ending sequences with the HUD hidden.

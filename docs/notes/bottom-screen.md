@@ -76,6 +76,7 @@ Presentation only. The module reads the PPU and work RAM and writes neither.
 | Cost | About 0.1 ms a frame on the PC (4000 frames: 6.9 s without, 7.3 s with) |
 | Settings: every section page opened and looked at, desktop build | All eight pages draw |
 | TLKRecomp's menu self-test (no bottom screen) | PASS |
+| All gates on the final code: 70 play tapes and four speedruns against the interpreter, ARM64 against desktop on 70 tapes, unit tests | All pass, with the same hashes as before the bottom screen existed (`docs/devlog.md`, task DS) |
 
 To look at it yourself on a PC:
 
